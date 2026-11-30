@@ -14693,7 +14693,7 @@ function Jh(e) {
 		n.crossOrigin = "anonymous", n.onload = n.onerror = () => t(), n.src = e;
 	});
 }
-var Yh = class {
+var Yh = class e {
 	constructor(e, t = {}) {
 		this.mount = e, this.options = {
 			...Mp,
@@ -14710,7 +14710,7 @@ var Yh = class {
 		if (e.classList.add("wc-root"), this.items = km(e), !this.items.length) return console.warn("[work-canvas] no .work-item elements found — nothing to render."), this;
 		await jm(this.items), zh(this.items), this.projectPage = !!this.pathSlug() && new Set(this.items.map((e) => e.slug)).size === 1, this._homeTitle = this.isHomePath() ? document.title : this.options.homeTitle;
 		let t = this.layoutDefs.map((e) => e.key), n = t.includes(this.options.layout) ? this.options.layout : t[0];
-		this.options.rotate && (n = (this.options.rotate === "next" ? $h(t) ?? t[0] : eg(t)) ?? n), this.ui = new Ih(e, {
+		this.options.rotate && (n = (this.options.rotate === "next" ? eg(t) ?? t[0] : tg(t)) ?? n), this.ui = new Ih(e, {
 			layouts: this.layoutDefs,
 			current: n,
 			aboutHref: this.options.aboutPath,
@@ -14732,7 +14732,7 @@ var Yh = class {
 		} catch (t) {
 			return console.warn("[work-canvas] WebGL unavailable, showing the static grid.", t), this.ui.renderFallback(this.items), e.classList.add("is-fallback"), this;
 		}
-		if (this.media = new Km(this.renderer, {
+		if (this.bindContextLoss(), this.media = new Km(this.renderer, {
 			maxVideos: this.options.maxVideos,
 			videoPolicy: this.isMobile && this.options.mobileVideo === "focused" || this.reducedMotion ? "focused" : "all",
 			downgradeAfter: this.options.downgradeAfter,
@@ -14829,7 +14829,7 @@ var Yh = class {
 		});
 	}
 	start() {
-		!this.running && this.renderer && (this.running = !0, K.ticker.add(this._tick), this.media && (this.media.enabled = !0));
+		this.running || !this.renderer || this.contextLost || (this.running = !0, K.ticker.add(this._tick), this.media && (this.media.enabled = !0));
 	}
 	stop() {
 		this.running && (this.running = !1, K.ticker.remove(this._tick), this.media?.pauseAll(), this.media && (this.media.enabled = !1));
@@ -14872,7 +14872,7 @@ var Yh = class {
 		if (t || (this.aboutOpen && this.toggleAbout(!1), this.projectOpen && this.closeProject({ cycle: !1 })), this.switching || e === this.layoutKey || !this.renderer) return;
 		let r = this.layoutDefs.find((t) => t.key === e);
 		if (r) {
-			if (this.switching = !0, this.ui?.setActive(e), tg(e), this.options.syncUrl) {
+			if (this.switching = !0, this.ui?.setActive(e), ng(e), this.options.syncUrl) {
 				let t = new URL(location.href);
 				t.searchParams.set("v", e), history.replaceState(history.state, "", t);
 			}
@@ -15103,36 +15103,59 @@ var Yh = class {
 			bottom: -n
 		}), this.camera.updateProjectionMatrix(), this.isMobile = matchMedia("(pointer: coarse)").matches || window.innerWidth < 768, this.touch = !matchMedia("(hover: hover) and (pointer: fine)").matches, this.layout?.resize(this.viewport), this.projectOpen && this.ui?.project.layoutInfo();
 	}
-	destroy() {
-		this.stop(), K.killTweensOf(this), this.resizeObserver?.disconnect(), this.intersection?.disconnect(), document.removeEventListener("visibilitychange", this._onVisibility), document.removeEventListener("keydown", this._onKey), clearTimeout(this._aboutTimer), window.removeEventListener("pageshow", this._onPageShow), window.removeEventListener("popstate", this._onPopState), this.seoNav?.remove(), clearTimeout(this._projectTimer), this._reducedQuery.removeEventListener?.("change", this._onReducedChange), this._focusHandlers?.forEach((e) => e()), this.input?.destroy(), this.layout?.dispose(), this.media?.dispose(), this.geometry?.dispose(), this.baseMaterial?.dispose(), this.emptyTexture?.dispose(), this.renderer && (this.renderer.dispose(), this.renderer.forceContextLoss(), this.renderer.domElement.remove()), this.ui?.destroy(), this.mount.classList.remove("wc-root", "is-ready", "is-fallback", "is-hovering-tile", "is-dragging");
+	bindContextLoss() {
+		let e = this.renderer.domElement;
+		this._onContextLost = (e) => {
+			e.preventDefault(), !this.contextLost && (this.contextLost = !0, this.stop(), this._restoreTimer = setTimeout(() => this.rebuild(), Xh));
+		}, this._onContextRestored = () => this.rebuild(), e.addEventListener("webglcontextlost", this._onContextLost), e.addEventListener("webglcontextrestored", this._onContextRestored);
 	}
-}, Xh = "work-canvas:last-version", Zh = /(?:^|;)wc-last=([^;]*)/;
-function Qh() {
+	rebuild() {
+		if (this._rebuilt) return;
+		this._rebuilt = !0, clearTimeout(this._restoreTimer);
+		let t = this.layoutKey ?? this.options.layout;
+		this.destroy();
+		let n = new e(this.mount, {
+			...this.options,
+			layouts: this.layoutDefs,
+			layout: t,
+			rotate: !1
+		});
+		this.mount.__workCanvas = n, n.init().catch((e) => console.warn("[work-canvas] could not rebuild after losing WebGL.", e));
+	}
+	destroy() {
+		if (this.stop(), K.killTweensOf(this), this.resizeObserver?.disconnect(), this.intersection?.disconnect(), document.removeEventListener("visibilitychange", this._onVisibility), document.removeEventListener("keydown", this._onKey), clearTimeout(this._aboutTimer), window.removeEventListener("pageshow", this._onPageShow), window.removeEventListener("popstate", this._onPopState), this.seoNav?.remove(), clearTimeout(this._projectTimer), this._reducedQuery.removeEventListener?.("change", this._onReducedChange), this._focusHandlers?.forEach((e) => e()), this.input?.destroy(), this.layout?.dispose(), this.media?.dispose(), this.geometry?.dispose(), this.baseMaterial?.dispose(), this.emptyTexture?.dispose(), clearTimeout(this._restoreTimer), this.renderer) {
+			let e = this.renderer.domElement;
+			e.removeEventListener("webglcontextlost", this._onContextLost), e.removeEventListener("webglcontextrestored", this._onContextRestored), this.renderer.dispose(), this.renderer.getContext().isContextLost() || this.renderer.forceContextLoss(), e.remove();
+		}
+		this.ui?.destroy(), this.mount.classList.remove("wc-root", "is-ready", "is-fallback", "is-hovering-tile", "is-dragging");
+	}
+}, Xh = 2e3, Zh = "work-canvas:last-version", Qh = /(?:^|;)wc-last=([^;]*)/;
+function $h() {
 	try {
-		let e = localStorage.getItem(Xh);
+		let e = localStorage.getItem(Zh);
 		if (e) return e;
 	} catch {}
-	return Zh.exec(window.name || "")?.[1] ?? null;
-}
-function $h(e) {
-	let t = e.indexOf(Qh());
-	return t >= 0 ? e[(t + 1) % e.length] : null;
+	return Qh.exec(window.name || "")?.[1] ?? null;
 }
 function eg(e) {
-	let t = Qh(), n = e.length > 1 ? e.filter((e) => e !== t) : e;
-	return n[Math.floor(Math.random() * n.length)] ?? null;
+	let t = e.indexOf($h());
+	return t >= 0 ? e[(t + 1) % e.length] : null;
 }
 function tg(e) {
+	let t = $h(), n = e.length > 1 ? e.filter((e) => e !== t) : e;
+	return n[Math.floor(Math.random() * n.length)] ?? null;
+}
+function ng(e) {
 	try {
-		localStorage.setItem(Xh, e);
+		localStorage.setItem(Zh, e);
 	} catch {}
 	try {
-		window.name = `${(window.name || "").replace(new RegExp(Zh.source, "g"), "")};wc-last=${e}`;
+		window.name = `${(window.name || "").replace(new RegExp(Qh.source, "g"), "")};wc-last=${e}`;
 	} catch {}
 }
 //#endregion
 //#region src/core/tile.js
-var ng = class {
+var rg = class {
 	constructor(e, t, n = 0) {
 		this.engine = e, this.item = t, this.index = n, this.x = 0, this.y = 0, this.w = 100, this.h = 100, this.z = 0, this.rotation = 0, this.alpha = 1, this.reveal = 1, this.gray = 0, this.zoom = 0, this.priority = 0, this.interactive = !0, this.hover = 0, this.texReady = 0, this.onScreen = !1, this.override = null, this.material = e.baseMaterial.clone(), this.uniforms = this.material.uniforms, this.uniforms.uSize.value = new Y(100, 100), this.uniforms.uShift.value = new Y(0, 0), this.uniforms.uTexSize.value = t.texSize, this.mesh = new Gc(e.geometry, this.material), this.mesh.frustumCulled = !1, this.mesh.userData.tile = this, e.scene.add(this.mesh);
 	}
@@ -15172,36 +15195,36 @@ var ng = class {
 };
 //#endregion
 //#region \0@oxc-project+runtime@0.151.0/helpers/esm/typeof.js
-function rg(e) {
+function ig(e) {
 	"@babel/helpers - typeof";
-	return rg = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(e) {
+	return ig = typeof Symbol == "function" && typeof Symbol.iterator == "symbol" ? function(e) {
 		return typeof e;
 	} : function(e) {
 		return e && typeof Symbol == "function" && e.constructor === Symbol && e !== Symbol.prototype ? "symbol" : typeof e;
-	}, rg(e);
+	}, ig(e);
 }
 //#endregion
 //#region \0@oxc-project+runtime@0.151.0/helpers/esm/toPrimitive.js
-function ig(e, t) {
-	if (rg(e) != "object" || !e) return e;
+function ag(e, t) {
+	if (ig(e) != "object" || !e) return e;
 	var n = e[Symbol.toPrimitive];
 	if (n !== void 0) {
 		var r = n.call(e, t || "default");
-		if (rg(r) != "object") return r;
+		if (ig(r) != "object") return r;
 		throw TypeError("@@toPrimitive must return a primitive value.");
 	}
 	return (t === "string" ? String : Number)(e);
 }
 //#endregion
 //#region \0@oxc-project+runtime@0.151.0/helpers/esm/toPropertyKey.js
-function ag(e) {
-	var t = ig(e, "string");
-	return rg(t) == "symbol" ? t : t + "";
+function og(e) {
+	var t = ag(e, "string");
+	return ig(t) == "symbol" ? t : t + "";
 }
 //#endregion
 //#region \0@oxc-project+runtime@0.151.0/helpers/esm/defineProperty.js
-function og(e, t, n) {
-	return (t = ag(t)) in e ? Object.defineProperty(e, t, {
+function sg(e, t, n) {
+	return (t = og(t)) in e ? Object.defineProperty(e, t, {
 		value: n,
 		enumerable: !0,
 		configurable: !0,
@@ -15210,7 +15233,7 @@ function og(e, t, n) {
 }
 //#endregion
 //#region src/core/layout.js
-var sg = (e) => Math.min(1, Math.max(0, e)), cg = class {
+var cg = (e) => Math.min(1, Math.max(0, e)), lg = class {
 	constructor(e, t) {
 		this.engine = e, this.config = t, this.tiles = [], this.featured = null, this.progress = 0, this.introEase = K.parseEase(t.easing ?? "none");
 	}
@@ -15224,7 +15247,7 @@ var sg = (e) => Math.min(1, Math.max(0, e)), cg = class {
 		return this.engine.reducedMotion;
 	}
 	makeTiles(e) {
-		return this.tiles = e.map((e, t) => new ng(this.engine, e, t)), this.tiles;
+		return this.tiles = e.map((e, t) => new rg(this.engine, e, t)), this.tiles;
 	}
 	repeatItems(e) {
 		let t = [];
@@ -15233,7 +15256,7 @@ var sg = (e) => Math.min(1, Math.max(0, e)), cg = class {
 	}
 	tileProgress(e) {
 		let t = this.leaving || this.reduced ? 0 : this.config.stagger ?? .3;
-		return this.introEase(sg(this.progress * (1 + t) - e * t));
+		return this.introEase(cg(this.progress * (1 + t) - e * t));
 	}
 	applyTransition(e, t) {
 		let n = this.tileProgress(t);
@@ -15277,7 +15300,7 @@ var sg = (e) => Math.min(1, Math.max(0, e)), cg = class {
 	}
 	centerScore(e) {
 		let t = (e.x + e.w / 2 - this.vp.width / 2) / this.vp.width, n = (e.y + e.h / 2 - this.vp.height / 2) / this.vp.height;
-		return sg(1 - Math.hypot(t, n)) * .99 + .01;
+		return cg(1 - Math.hypot(t, n)) * .99 + .01;
 	}
 	resize() {}
 	update() {}
@@ -15285,10 +15308,10 @@ var sg = (e) => Math.min(1, Math.max(0, e)), cg = class {
 		K.killTweensOf(this), this.fadeCanvas(1), this.tiles.forEach((e) => e.dispose()), this.tiles = [];
 	}
 };
-og(cg, "defaults", {});
+sg(lg, "defaults", {});
 //#endregion
 //#region src/core/sizing.js
-function lg(e, t, n = 1) {
+function ug(e, t, n = 1) {
 	let r = n * 2654435769, i = () => {
 		r = r + 1831565813 | 0;
 		let e = Math.imul(r ^ r >>> 15, 1 | r);
@@ -15303,7 +15326,7 @@ function lg(e, t, n = 1) {
 	}
 	return a;
 }
-function ug(e, t, { minW: n, maxW: r, maxH: i }) {
+function dg(e, t, { minW: n, maxW: r, maxH: i }) {
 	let a = t, o = a * e;
 	return o > r && ([o, a] = [r, r / e]), o < n && ([o, a] = [n, n / e]), a > i && (a = i), {
 		w: o,
@@ -15312,7 +15335,7 @@ function ug(e, t, { minW: n, maxW: r, maxH: i }) {
 }
 //#endregion
 //#region src/core/spring.js
-var dg = class {
+var fg = class {
 	constructor(e = 6, { maxLead: t = Infinity } = {}) {
 		this.omega = e, this.maxLead = t, this.x = 0, this.v = 0, this.target = 0;
 	}
@@ -15324,9 +15347,9 @@ var dg = class {
 		for (let e = 0; e < n; e++) this.v += (t * t * (this.target - this.x) - 2 * t * this.v) * r, this.x += this.v * r;
 		return this.x;
 	}
-}, fg = class {
+}, pg = class {
 	constructor(e) {
-		this.config = e, this.spring = new dg(e.omega), this.last = null, this.speed = 0;
+		this.config = e, this.spring = new fg(e.omega), this.last = null, this.speed = 0;
 	}
 	update(e, t, n = !1) {
 		let r = this.config;
@@ -15335,7 +15358,7 @@ var dg = class {
 		return this.spring.target = i, this.spring.omega = i < this.spring.x ? r.closing ?? r.omega : r.omega, Math.max(0, this.spring.update(t));
 	}
 };
-function pg(e, t, n, r, i) {
+function mg(e, t, n, r, i) {
 	if (!(r > .05) || !e.length) return;
 	let a = t === "x" ? "w" : "h", o = (e) => e[a] + n, s = e.findIndex((e) => e[t] <= i && i < e[t] + o(e));
 	if (s < 0) return;
@@ -15347,7 +15370,7 @@ function pg(e, t, n, r, i) {
 }
 //#endregion
 //#region src/layouts/filmstrip.js
-var mg = {
+var hg = {
 	heights: [
 		215,
 		250,
@@ -15413,9 +15436,9 @@ var mg = {
 	enterDuration: .8,
 	leaveDuration: .25,
 	captionInset: [20, 12]
-}, hg = 2, gg = class extends cg {
+}, gg = 2, _g = class extends lg {
 	constructor(e, t) {
-		super(e, t), this.velocity = 0, this.scrolled = new dg(t.scroll.omega, { maxLead: t.scroll.maxLead }), this.rows = Array.from({ length: hg }, (e, n) => {
+		super(e, t), this.velocity = 0, this.scrolled = new fg(t.scroll.omega, { maxLead: t.scroll.maxLead }), this.rows = Array.from({ length: gg }, (e, n) => {
 			let r = t.rowDirections?.[n] ?? 1;
 			return {
 				tiles: [],
@@ -15423,7 +15446,7 @@ var mg = {
 				target: 0,
 				dir: r,
 				drift: -t.idleSpeed * r,
-				spread: new fg(t.spread)
+				spread: new pg(t.spread)
 			};
 		});
 	}
@@ -15432,7 +15455,7 @@ var mg = {
 		this.s = n, this.engine.scale = n, this.gapPx = t.gap;
 		let r = this.vertical = !!t.vertical && e.height > e.width, i, a, o;
 		if (r) {
-			let n = t.vertical, r = (e.width - 2 * n.inset - t.gap) / hg, s = r * n.minHeight, c = r * n.maxHeight;
+			let n = t.vertical, r = (e.width - 2 * n.inset - t.gap) / gg, s = r * n.minHeight, c = r * n.maxHeight;
 			a = n.widths.map((e) => e * r), i = (e, t) => {
 				let n = t, i = n / e;
 				return i < s && (n = Math.min(r, s * e), i = n / e), {
@@ -15441,16 +15464,16 @@ var mg = {
 				};
 			}, o = c;
 		} else {
-			let r = (e.height - t.topInset * n - t.bottomInset - t.gap) / hg, s = Math.min(1, r / (Math.max(...t.heights) * n)), c = Math.min(t.maxWidth * n * s, e.width * t.mobileMaxWidth), l = Math.min(t.minWidth * n * s, c), u = Math.max(...t.heights) * n * s;
-			a = t.heights.map((e) => e * n * s), i = (e, t) => ug(e, t, {
+			let r = (e.height - t.topInset * n - t.bottomInset - t.gap) / gg, s = Math.min(1, r / (Math.max(...t.heights) * n)), c = Math.min(t.maxWidth * n * s, e.width * t.mobileMaxWidth), l = Math.min(t.minWidth * n * s, c), u = Math.max(...t.heights) * n * s;
+			a = t.heights.map((e) => e * n * s), i = (e, t) => dg(e, t, {
 				minW: l,
 				maxW: c,
 				maxH: u
 			}), o = c, this.rowHeight = u;
 		}
-		let s = (e) => r ? e.h : e.w, c = r ? e.height : e.width, l = Array.from({ length: hg }, (e, t) => this.items.filter((e, n) => n % hg === t)), u = c + 2 * (o + this.gapPx), d = l.map((e, n) => {
+		let s = (e) => r ? e.h : e.w, c = r ? e.height : e.width, l = Array.from({ length: gg }, (e, t) => this.items.filter((e, n) => n % gg === t)), u = c + 2 * (o + this.gapPx), d = l.map((e, n) => {
 			if (!e.length) return 0;
-			let r = lg(e.length, a.length, t.seed + n), o = e.reduce((e, t, n) => e + s(i(t.aspect, a[r[n]])) + this.gapPx, 0);
+			let r = ug(e.length, a.length, t.seed + n), o = e.reduce((e, t, n) => e + s(i(t.aspect, a[r[n]])) + this.gapPx, 0);
 			return e.length * Math.max(1, Math.ceil(u / o));
 		});
 		if (d.some((e, t) => e !== this.rows[t].tiles.length)) {
@@ -15467,7 +15490,7 @@ var mg = {
 			});
 		}
 		this.rows.forEach((o, c) => {
-			let l = lg(o.tiles.length, a.length, t.seed + c), u = 0;
+			let l = ug(o.tiles.length, a.length, t.seed + c), u = 0;
 			o.tiles.forEach((e, t) => {
 				let n = i(e.item.aspect, a[l[t]]);
 				e.w = n.w, e.h = n.h, e.baseX = u, u += s(n) + this.gapPx;
@@ -15490,7 +15513,7 @@ var mg = {
 			d.tiles.forEach((e) => {
 				let t = d.start + e.baseX + p;
 				e[i] = ((t + c) % h + h) % h - c;
-			}), pg(d.tiles, i, this.gapPx, m, s);
+			}), mg(d.tiles, i, this.gapPx, m, s);
 			let g = this.reduced || this.engine.touch ? 0 : t.hover.expand ?? 0;
 			if (g) for (let e of d.tiles) {
 				let t = e.item.caseStudy ? g * e.hover : 0;
@@ -15522,10 +15545,10 @@ var mg = {
 		n && (n.target += this.vertical ? this.vp.height / 2 - (t.y + t.h / 2) : this.vp.width / 2 - (t.x + t.w / 2));
 	}
 };
-og(gg, "defaults", mg), og(gg, "label", "Filmstrip");
+sg(_g, "defaults", hg), sg(_g, "label", "Filmstrip");
 //#endregion
 //#region src/layouts/deck.js
-var _g = {
+var vg = {
 	heights: [
 		300,
 		350,
@@ -15615,7 +15638,7 @@ var _g = {
 	enterDuration: .7,
 	leaveDuration: .25,
 	captionInset: [16, 12]
-}, vg = class extends cg {
+}, yg = class extends lg {
 	constructor(e, t) {
 		super(e, t), this.makeTiles(this.items);
 		let n = this.tiles.length;
@@ -15631,9 +15654,9 @@ var _g = {
 		this.s = n, this.engine.scale = n;
 		let r = Math.min(t.maxWidth * n, e.width * t.mobileMaxWidth), i = Math.min(t.minWidth * n, r);
 		this.k = r / t.maxWidth;
-		let a = Math.max(...t.heights) * this.k, o = lg(this.tiles.length, t.heights.length, t.seed);
+		let a = Math.max(...t.heights) * this.k, o = ug(this.tiles.length, t.heights.length, t.seed);
 		this.tiles.forEach((e, n) => {
-			let { w: s, h: c } = ug(e.item.aspect, t.heights[o[n]] * this.k, {
+			let { w: s, h: c } = dg(e.item.aspect, t.heights[o[n]] * this.k, {
 				minW: i,
 				maxW: r,
 				maxH: a
@@ -15740,10 +15763,10 @@ var _g = {
 		this.finishFade(), super.dispose();
 	}
 };
-og(vg, "defaults", _g), og(vg, "label", "Deck");
+sg(yg, "defaults", vg), sg(yg, "label", "Deck");
 //#endregion
 //#region src/layouts/universe.js
-var yg = {
+var bg = {
 	tileWidth: 400,
 	field: {
 		width: 4269,
@@ -15947,7 +15970,7 @@ var yg = {
 	enterDuration: 1.4,
 	leaveDuration: .25,
 	captionInset: [20, 12]
-}, bg = (e) => e.slug || e.title, xg = class extends cg {
+}, xg = (e) => e.slug || e.title, Sg = class extends lg {
 	constructor(e, t) {
 		super(e, t), this.pan = {
 			x: 0,
@@ -15959,7 +15982,7 @@ var yg = {
 			x: 0,
 			y: 0
 		};
-		let n = () => new dg(t.scroll.omega, { maxLead: t.scroll.maxLead });
+		let n = () => new fg(t.scroll.omega, { maxLead: t.scroll.maxLead });
 		this.scrolled = {
 			x: n(),
 			y: n()
@@ -15979,14 +16002,14 @@ var yg = {
 					x: i + 200 + s % l * t.field.width,
 					y: a + o / 2 + Math.floor(s / l) * t.field.height
 				};
-			}), a = Math.hypot(e.width, e.height) / o, s = xm(n, i, bg, {
+			}), a = Math.hypot(e.width, e.height) / o, s = xm(n, i, xg, {
 				x: t.field.width * l,
 				y: t.field.height * u
 			}, a);
 			this.makeTiles(s.map((e) => i[e]));
 		}
 		this.tiles.forEach((e) => e.inView = !1);
-		let f = lg(r, t.layers.pace.length, t.seed);
+		let f = ug(r, t.layers.pace.length, t.seed);
 		this.period = {
 			x: t.field.width * l * o,
 			y: t.field.height * u * o
@@ -16037,10 +16060,10 @@ var yg = {
 		this.frame++;
 		for (let e of y) {
 			if (v.has(e.item)) {
-				let t = new Set([...v].map(bg)), n = null, r = null;
+				let t = new Set([...v].map(xg)), n = null, r = null;
 				for (let e of this.items) {
 					if (v.has(e)) continue;
-					let i = [+!t.has(bg(e)), -(this.seenAt.get(e) ?? -1)];
+					let i = [+!t.has(xg(e)), -(this.seenAt.get(e) ?? -1)];
 					(!r || i[0] > r[0] || i[0] === r[0] && i[1] > r[1]) && ([n, r] = [e, i]);
 				}
 				n && this.give(e, n);
@@ -16079,30 +16102,30 @@ var yg = {
 		this.scrolled.x.target += (this.vp.width / 2 - (t.x + t.w / 2)) / t.pace, this.scrolled.y.target += (this.vp.height / 2 - (t.y + t.h / 2)) / t.pace;
 	}
 };
-og(xg, "defaults", yg), og(xg, "label", "Universe");
+sg(Sg, "defaults", bg), sg(Sg, "label", "Universe");
 //#endregion
 //#region src/main.js
-var Sg = [
+var Cg = [
 	{
 		key: "e",
 		name: "Universe",
-		Layout: xg,
-		config: yg
+		Layout: Sg,
+		config: bg
 	},
 	{
 		key: "b",
 		name: "Deck",
-		Layout: vg,
-		config: _g
+		Layout: yg,
+		config: vg
 	},
 	{
 		key: "a",
 		name: "Filmstrip",
-		Layout: gg,
-		config: mg
+		Layout: _g,
+		config: hg
 	}
 ];
-async function Cg(e, t = {}) {
+async function wg(e, t = {}) {
 	if (e.__workCanvas) return e.__workCanvas;
 	let n = e.dataset, r = new URLSearchParams(location.search), i = r.get("v");
 	if (i && !(t.syncUrl ?? n.syncUrl === "true")) {
@@ -16110,7 +16133,7 @@ async function Cg(e, t = {}) {
 		let e = new URL(location.href);
 		e.search = r.toString(), history.replaceState(history.state, "", e);
 	}
-	let a = parseInt(t.maxVideos ?? n.maxVideos, 10), o = Sg.map((e) => ({
+	let a = parseInt(t.maxVideos ?? n.maxVideos, 10), o = Cg.map((e) => ({
 		...e,
 		config: {
 			...e.config,
@@ -16133,14 +16156,14 @@ async function Cg(e, t = {}) {
 	});
 	return e.__workCanvas = s, await s.init(), s;
 }
-function wg() {
-	document.querySelectorAll("#work-canvas, [data-work-canvas]").forEach((e) => Cg(e));
+function Tg() {
+	document.querySelectorAll("#work-canvas, [data-work-canvas]").forEach((e) => wg(e));
 }
 typeof window < "u" && (window.WorkCanvas = {
-	mount: Cg,
-	LAYOUTS: Sg
-}, document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", wg, { once: !0 }) : wg());
+	mount: wg,
+	LAYOUTS: Cg
+}, document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", Tg, { once: !0 }) : Tg());
 //#endregion
-export { Sg as LAYOUTS, Yh as WorkCanvas, Cg as mount };
+export { Cg as LAYOUTS, Yh as WorkCanvas, wg as mount };
 
 //# sourceMappingURL=work-canvas.js.map
