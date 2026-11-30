@@ -121,6 +121,8 @@ export class WorkCanvas {
       return this;
     }
 
+    this.bindContextLoss();
+
     this.media = new MediaManager(this.renderer, {
       maxVideos: this.options.maxVideos,
       videoPolicy: this.isMobile && this.options.mobileVideo === 'focused' ? 'focused' : this.reducedMotion ? 'focused' : 'all',
@@ -276,7 +278,7 @@ export class WorkCanvas {
   }
 
   start() {
-    if (this.running || !this.renderer) return;
+    if (this.running || !this.renderer || this.contextLost) return;
     this.running = true;
     gsap.ticker.add(this._tick);
     if (this.media) this.media.enabled = true;
@@ -718,6 +720,40 @@ export class WorkCanvas {
     if (this.projectOpen) this.ui?.project.layoutInfo();
   }
 
+  // ─── Losing WebGL ───────────────────────────────────────────────────────────
+  /**
+   * The browser can take the WebGL context away mid-visit (a GPU reset, memory pressure, or Chrome blocking the
+   * domain after a crash). Three then just stops drawing, so the canvas would sit there blank or frozen. Rebuild the
+   * header from scratch on the same layout once the context is back; if it isn't back within CONTEXT_RESTORE_WAIT,
+   * rebuild anyway: a new context usually works, and without WebGL init lands on the static grid.
+   */
+  bindContextLoss() {
+    const canvas = this.renderer.domElement;
+    this._onContextLost = (e) => {
+      e.preventDefault(); // asks the browser to hand the context back (webglcontextrestored)
+      if (this.contextLost) return;
+      this.contextLost = true;
+      this.stop();
+      this._restoreTimer = setTimeout(() => this.rebuild(), CONTEXT_RESTORE_WAIT);
+    };
+    this._onContextRestored = () => this.rebuild();
+    canvas.addEventListener('webglcontextlost', this._onContextLost);
+    canvas.addEventListener('webglcontextrestored', this._onContextRestored);
+  }
+
+  rebuild() {
+    if (this._rebuilt) return;
+    this._rebuilt = true;
+    clearTimeout(this._restoreTimer);
+    const layout = this.layoutKey ?? this.options.layout;
+    this.destroy();
+    // Same layout, no rotation: from the visitor's side the work just comes back. An open project or the about
+    // section comes back too (init reads the address).
+    const next = new WorkCanvas(this.mount, { ...this.options, layouts: this.layoutDefs, layout, rotate: false });
+    this.mount.__workCanvas = next;
+    next.init().catch((err) => console.warn('[work-canvas] could not rebuild after losing WebGL.', err));
+  }
+
   // ─── Teardown ──────────────────────────────────────────────────────────────
   destroy() {
     this.stop();
@@ -739,16 +775,21 @@ export class WorkCanvas {
     this.geometry?.dispose();
     this.baseMaterial?.dispose();
     this.emptyTexture?.dispose();
+    clearTimeout(this._restoreTimer);
     if (this.renderer) {
+      const canvas = this.renderer.domElement;
+      canvas.removeEventListener('webglcontextlost', this._onContextLost);
+      canvas.removeEventListener('webglcontextrestored', this._onContextRestored);
       this.renderer.dispose();
-      this.renderer.forceContextLoss();
-      this.renderer.domElement.remove();
+      if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss();
+      canvas.remove();
     }
     this.ui?.destroy();
     this.mount.classList.remove('wc-root', 'is-ready', 'is-fallback', 'is-hovering-tile', 'is-dragging');
   }
 }
 
+const CONTEXT_RESTORE_WAIT = 2000; // ms to wait for the browser to give a lost WebGL context back before rebuilding anyway
 const LAST_LAYOUT = 'work-canvas:last-version';
 const NAME_KEY = /(?:^|;)wc-last=([^;]*)/;
 
