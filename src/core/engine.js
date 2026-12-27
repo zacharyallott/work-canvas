@@ -549,9 +549,9 @@ export class WorkCanvas {
     tile.override = from;
     const duration = this.options.openDuration;
     const fade = this.options.openFade ?? 0.4;
-    // Uncovered: the other tiles dissolve as it moves. Covered: they dissolve first, uncovering it where it is,
-    // then it comes to the front and moves.
-    const at = covered ? fade : 0;
+    // Uncovered: the other tiles dissolve as it moves. Covered, or a layout with `clearFirst` (proximity): they
+    // dissolve first, leaving it alone where it is, then it comes to the front and moves.
+    const at = covered || this.layout?.config.clearFirst ? fade : 0;
     gsap
       .timeline({ defaults: { duration, ease: this.options.openEase }, onComplete: finish })
       .to(this, { openProgress: 1, duration: fade, ease: EASE.fade }, 0)
