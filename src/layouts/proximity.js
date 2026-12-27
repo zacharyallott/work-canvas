@@ -22,18 +22,18 @@ import { Spring } from '../core/spring.js';
  */
 export const config = {
   gap: 6, // px between tiles, across and down
-  grow: 1.2, // how much taller the row at the focus gets than a resting row (× its height)
+  grow: 0.8, // how much taller the row at the focus gets than a resting row (× its height)
   rowSpread: 0.9, // rows either side of the focus that share the growth
   narrow: 0.62, // a tile's width far from the focus, as a share of its piece's full width at that height
   spreadX: 1.7, // how far the widening reaches across a row (× a resting row's height)
   fill: 0.8, // tiles on screen ÷ pieces in the collection, roughly (below 1 keeps repeats off screen)
-  maxRowShare: 0.62, // the row at the focus is never taller than this share of the view
-  maxTileShare: 1.1, // nor its widest tile wider than this share of the view
+  maxRowShare: 0.45, // the row at the focus is never taller than this share of the view
+  maxTileShare: 0.8, // nor its widest tile wider than this share of the view
   minAspect: 0.6, // taller than this gets cropped
   maxAspect: 1.9, // wider than this gets cropped
 
-  response: 8, // how quickly the focus follows the cursor (higher = less lag)
-  settle: 14, // how quickly tile widths follow the focus
+  response: 3.5, // how quickly the focus follows the cursor (higher = less lag)
+  settle: 6, // how quickly tile widths follow the focus
   idle: { x: 0.3, y: 0.28, periodX: 5.2, periodY: 3.7 }, // drift with no cursor: reach (× the view) and s per swing
   idleAfter: 2.5, // s without a cursor or touch before the drift starts
 
