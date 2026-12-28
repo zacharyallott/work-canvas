@@ -29,7 +29,7 @@ import { placeApart } from '../core/arrange.js';
  * (arrange.js).
  */
 export const config = {
-  gap: 6, // px between tiles, across and down
+  gap: 12, // px between tiles, across and down (as in the film strip)
   grow: 0.5, // how much taller the row at the focus gets than a resting row (× its height)
   rowSpread: 0.9, // rows either side of the focus that share the growth
   narrow: 0.62, // a tile's width far from the focus, as a share of its piece's full width at that height
