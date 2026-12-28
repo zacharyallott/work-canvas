@@ -16117,7 +16117,7 @@ cg(Cg, "defaults", xg), cg(Cg, "label", "Universe");
 //#endregion
 //#region src/layouts/proximity.js
 var wg = {
-	gap: 6,
+	gap: 12,
 	grow: .5,
 	rowSpread: .9,
 	narrow: .62,
