@@ -17,9 +17,11 @@ import { placeApart } from '../core/arrange.js';
  * count as part of the tiles either side, so crossing the field goes straight from one tile to the next. With no
  * cursor on it (idle, touch) the largest tile on screen carries the title.
  *
- * Motion: dragging (mouse or touch) moves the field in any direction, with what was grabbed staying under the
- * pointer, and a flick carries on; scrolling pans it too (vertical scroll up and down, horizontal across), eased
- * through springs like the other versions. With no cursor over the header the focus drifts slowly across the view.
+ * Motion: the field pans with the cursor, still in the middle and quicker toward the edges: across with the cursor to
+ * one side, diagonally with it toward a corner (never straight up or down). There's no mouse drag. Scrolling pans it
+ * too (vertical scroll up and down, horizontal across), eased through springs like the other versions. With no cursor
+ * over the header it drifts slowly by itself. On touch, where there's no cursor, a swipe moves it, with what was
+ * touched staying under the finger, and a flick carries on.
  *
  * No piece shows twice in a view: a tile coming into view whose piece is already on screen takes the piece that's
  * been off screen longest (as the universe does). The size of the field is set from the size of the collection, so
@@ -40,15 +42,23 @@ export const config = {
   minAspect: 0.6, // taller than this gets cropped
   maxAspect: 1.9, // wider than this gets cropped
 
-  response: 2, // how quickly the focus follows the cursor (higher = less lag)
-  settle: 4, // how quickly tile widths follow the focus, and the tile under the cursor opens
+  // Both ease in as well as out (see `lead` and `kLead`), so nothing starts with a jolt.
+  response: 2.8, // how quickly the focus follows the cursor (higher = less lag)
+  settle: 4.6, // how quickly tile widths follow the focus, and the tile under the cursor opens
+  openDelay: 0.1, // s the cursor is on a tile before it starts to open (its title shows right away)
   idle: { x: 0.3, y: 0.28, periodX: 5.2, periodY: 3.7 }, // drift with no cursor: reach (× the view) and s per swing
   idleAfter: 2.5, // s without a cursor or touch before the drift starts
   idleResponse: 0.6, // how quickly the focus joins the drift (as `response`; low, so it eases away from where the cursor left it)
 
+  // Pan with the cursor: px/s at the edges, still within `deadZone` of the middle (fraction of the half-view), `curve`
+  // above 1 = gentler near the middle, `response` = how quickly the speed follows the cursor. Up / down never goes
+  // faster than across, so it runs across or diagonally. `idle`: px/s with no cursor over the header.
+  mouseDrag: false, // engine.js: a mouse press doesn't drag the field
+  drift: { x: 80, y: 55, deadZone: 0.15, curve: 1.6, response: 2, idle: { x: -16, y: -6 } },
+
   // Scroll: wheel / trackpad pans the field, eased by a spring per axis (see spring.js).
   scroll: { multiplier: 0.26, omega: 4.5, maxLead: 100 },
-  // Drag (mouse and touch) moves the field with the pointer; a flick carries on, starting at this share of its speed,
+  // Swipe (touch) moves the field with the finger; a flick carries on, starting at this share of its speed,
   // up to `maxThrow` px/s (so a hard swipe doesn't send the field flying).
   throw: 0.42,
   maxThrow: 850,
@@ -77,15 +87,19 @@ export default class Proximity extends Layout {
     super(engine, cfg);
     this.pan = { x: 0, y: 0 };
     this.velocity = { x: 0, y: 0 }; // px/s on screen, from throws
+    this.drift = { x: 0, y: 0 }; // px/s on screen, from where the cursor is (see driftFor)
     const spring = () => new Spring(cfg.scroll.omega, { maxLead: cfg.scroll.maxLead });
     this.scrolled = { x: spring(), y: spring() };
     this.focus = null;
+    this.lead = null; // runs ahead of the focus, toward the target: following it eases the focus in
     this.target = null;
+    this.opened = null; // the tile opening: the active one, `openDelay` later
+    this.waited = 0;
     this.clock = 0;
     this.lastInput = -Infinity;
     this.rows = []; // { tiles, rest, length, mag }: resting widths (fixed per place), their sum, and the magnification at the focus
     this.magY = 1; // the same down the field
-    this.grab = null; // while dragging: { tile, u, v }, the tile held and the point in it (0..1)
+    this.grab = null; // while swiping: { tile, u, v }, the tile held and the point in it (0..1)
     this.frame = 0;
     this.seenAt = new Map();
   }
@@ -124,13 +138,15 @@ export default class Proximity extends Layout {
       return { tiles, rest, length: rest.reduce((a, b) => a + b, 0), mag: 1 };
     });
     this.grab = null;
+    this.opened = null;
     this.tiles.forEach((t) => {
-      t.k = c.narrow;
+      t.k = t.kLead = c.narrow;
       t.inView = false;
     });
     if (!this.focus) this.focus = { x: W / 2, y: H / 2 };
     this.focus.x = Math.min(W, this.focus.x);
     this.focus.y = Math.min(H, this.focus.y);
+    this.lead = { ...this.focus };
     this.place(1);
   }
 
@@ -203,8 +219,9 @@ export default class Proximity extends Layout {
         const centre = at + rest[q] / 2;
         at += rest[q];
         const d = cdist(centre, u, L);
-        const open = t === this.active ? 1 : c.near * Math.exp(-(d * d) / (2 * spread * spread));
-        t.k += (c.narrow + (1 - c.narrow) * open - t.k) * ease;
+        const open = t === this.opened ? 1 : c.near * Math.exp(-(d * d) / (2 * spread * spread));
+        t.kLead += (c.narrow + (1 - c.narrow) * open - t.kLead) * ease;
+        t.k += (t.kLead - t.k) * ease;
         return rh * t.k * this.aspect(t.item) + c.gap;
       });
       const across = this.strip(sizes, rest, offset, this.focus.x, -W * 0.2, W * 1.2);
@@ -243,6 +260,19 @@ export default class Proximity extends Layout {
     }
   }
 
+  /** How fast the field should pan (px/s on screen) with the cursor at `p` (null = none): cursor right → it moves left. */
+  driftFor(p) {
+    const c = this.config.drift;
+    if (!p) return this.reduced ? { x: 0, y: 0 } : c.idle;
+    const pull = (at, size) => {
+      const n = Math.max(-1, Math.min(1, (at / size) * 2 - 1));
+      return -Math.sign(n) * Math.pow(Math.max(0, (Math.abs(n) - c.deadZone) / (1 - c.deadZone)), c.curve);
+    };
+    const x = pull(p.x, this.vp.width) * c.x;
+    const y = pull(p.y, this.vp.height) * c.y;
+    return { x, y: Math.sign(y) * Math.min(Math.abs(y), Math.abs(x)) };
+  }
+
   /** Puts `item` on tile `t` (coming into view and not drawn yet). */
   give(t, item) {
     t.item = item;
@@ -259,9 +289,12 @@ export default class Proximity extends Layout {
     const p = e.input?.pointer;
     const dragging = e.input?.pressed?.dragging;
     if (!dragging) this.grab = null;
-    // The tile under the cursor (held while dragging; with the keyboard, the focused piece's) opens fully.
+    // The tile under the cursor (the one held while swiping; with the keyboard, the focused piece's) opens fully.
     const hovered = e.hovered && this.tiles.includes(e.hovered) ? e.hovered : null;
     this.active = this.grab?.tile ?? hovered ?? (e.focusedItem ? this.tiles.find((t) => t.inView && t.item === e.focusedItem) : null) ?? null;
+    this.waited = this.active === this.wasActive ? this.waited + dt : 0;
+    this.wasActive = this.active;
+    if (this.waited >= c.openDelay) this.opened = this.active;
 
     let response = c.response;
     const pointing = p?.inside && (!e.touch || dragging);
@@ -275,15 +308,22 @@ export default class Proximity extends Layout {
     }
     if (this.target) {
       const r = 1 - Math.exp(-dt * response);
-      this.focus.x += (this.target.x - this.focus.x) * r;
-      this.focus.y += (this.target.y - this.focus.y) * r;
+      for (const axis of ['x', 'y']) {
+        this.lead[axis] += (this.target[axis] - this.lead[axis]) * r;
+        this.focus[axis] += (this.lead[axis] - this.focus[axis]) * r;
+      }
     }
 
     // The point of the field that stays put as the fisheye moves over it: the one grabbed, the one under the cursor,
-    // or with neither the one at the focus. Scrolling and flicks carry it along.
+    // or with neither the one at the focus. The pan, scrolling and flicks carry it along.
     const at = pointing || this.grab ? { x: p.x, y: p.y } : { ...this.focus };
     const point = this.grab ?? this.pointAt(at.x, at.y);
+    // Still while a finger holds the field, or the keyboard is on a piece.
+    const drift = dragging || (e.focusedItem && !pointing) ? { x: 0, y: 0 } : this.driftFor(pointing ? p : null);
+    const follow = 1 - Math.exp(-dt * c.drift.response);
     for (const axis of ['x', 'y']) {
+      this.drift[axis] = dragging ? 0 : this.drift[axis] + (drift[axis] - this.drift[axis]) * follow;
+      at[axis] += this.drift[axis] * dt;
       const spring = this.scrolled[axis];
       const from = spring.x;
       at[axis] += spring.update(dt) - from;
@@ -364,7 +404,7 @@ export default class Proximity extends Layout {
     if (e.hovered && this.tiles.includes(e.hovered)) e.hovered.priority = 3;
   }
 
-  /** The tile under the cursor carries the title (the one held, while dragging); without one, the largest on screen. */
+  /** The tile under the cursor carries the title (the one held, while swiping); without one, the largest on screen. */
   captionTile() {
     return this.active ?? this.featured;
   }
@@ -383,12 +423,14 @@ export default class Proximity extends Layout {
     this.lastInput = this.clock;
   }
 
-  // Drag (mouse or touch): takes hold of the field at the pointer; update() keeps that point under it. The focus goes
+  // Swipe (touch; see `mouseDrag`): takes hold of the field at the finger; update() keeps that point under it. The focus goes
   // along, so letting go doesn't leave it catching up.
   onDrag({ dx, dy, x, y }) {
     this.grab ??= this.pointAt(x - dx, y - dy);
-    this.focus.x += dx;
-    this.focus.y += dy;
+    for (const o of [this.focus, this.lead]) {
+      o.x += dx;
+      o.y += dy;
+    }
     this.velocity.x = 0;
     this.velocity.y = 0;
     this.lastInput = this.clock;

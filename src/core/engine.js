@@ -31,6 +31,8 @@ function preload(src) {
   });
 }
 
+const WAKE = ['focus', 'pageshow', 'pointermove', 'pointerdown', 'wheel']; // see _onVisibility
+
 export class WorkCanvas {
   constructor(mount, options = {}) {
     this.mount = mount;
@@ -639,7 +641,11 @@ export class WorkCanvas {
   // ─── Input / observers ─────────────────────────────────────────────────────
   bindInput() {
     const wheel = this.mount.dataset.wheel || this.options.wheel;
-    this.input = new Input(this.mount, { clickSlop: this.options.clickSlop, wheel });
+    this.input = new Input(this.mount, {
+      clickSlop: this.options.clickSlop,
+      wheel,
+      canDrag: (type) => type !== 'mouse' || this.layout?.config.mouseDrag !== false, // a layout can leave the mouse out
+    });
     const busy = () => this.switching || this.openTile || this.projectOpen || this.aboutOpen || !this.layout;
     this.input
       .on('drag', (e) => !busy() && this.layout.onDrag?.(e))
@@ -679,11 +685,15 @@ export class WorkCanvas {
     });
     this.intersection.observe(this.mount);
 
+    // A page that loads in the background doesn't always hear visibilitychange when it comes to the front (in-app
+    // browsers), which would leave it blank: check again when it's focused, shown or pointed at.
     this._onVisibility = () => {
+      if (this.pageVisible === !document.hidden) return;
       this.pageVisible = !document.hidden;
       this.updateRunning();
     };
     document.addEventListener('visibilitychange', this._onVisibility);
+    for (const type of WAKE) window.addEventListener(type, this._onVisibility, { passive: true });
   }
 
   /** Keyboard users tab through the real (visually hidden) links; the canvas follows focus. */
@@ -761,6 +771,7 @@ export class WorkCanvas {
     this.resizeObserver?.disconnect();
     this.intersection?.disconnect();
     document.removeEventListener('visibilitychange', this._onVisibility);
+    for (const type of WAKE) window.removeEventListener(type, this._onVisibility);
     document.removeEventListener('keydown', this._onKey);
     clearTimeout(this._aboutTimer);
     window.removeEventListener('pageshow', this._onPageShow);

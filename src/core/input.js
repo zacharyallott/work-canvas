@@ -17,9 +17,10 @@
  * project view keep native scrolling).
  */
 export class Input {
-  constructor(el, { clickSlop = 6, wheel = 'capture' } = {}) {
+  constructor(el, { clickSlop = 6, wheel = 'capture', canDrag = () => true } = {}) {
     this.el = el;
     this.clickSlop = clickSlop;
+    this.canDrag = canDrag; // (pointerType) => whether a press that travels becomes a drag
     this.wheelMode = wheel;
     this.handlers = {};
     this.pointer = { x: 0, y: 0, inside: false };
@@ -61,7 +62,7 @@ export class Input {
     if (e.button !== 0) return;
     if (e.target.closest?.('[data-wc-no-input]')) return; // project view / about: native scroll + selection
     const p = this.local(e);
-    this.pressed = { x: p.x, y: p.y, lastX: p.x, lastY: p.y, t: performance.now(), vx: 0, vy: 0, dragging: false, type: e.pointerType, id: e.pointerId };
+    this.pressed = { x: p.x, y: p.y, lastX: p.x, lastY: p.y, t: performance.now(), vx: 0, vy: 0, travelled: false, dragging: false, type: e.pointerType, id: e.pointerId };
     this.emit('down', p);
   }
 
@@ -75,10 +76,13 @@ export class Input {
     if (!s || e.pointerId !== s.id) return;
     const dx = p.x - s.lastX;
     const dy = p.y - s.lastY;
-    if (!s.dragging && Math.hypot(p.x - s.x, p.y - s.y) > this.clickSlop) {
-      s.dragging = true;
-      this.el.setPointerCapture?.(e.pointerId);
-      this.el.classList.add('is-dragging');
+    if (!s.travelled && Math.hypot(p.x - s.x, p.y - s.y) > this.clickSlop) {
+      s.travelled = true; // no longer a tap, whether or not it drags
+      s.dragging = this.canDrag(s.type);
+      if (s.dragging) {
+        this.el.setPointerCapture?.(e.pointerId);
+        this.el.classList.add('is-dragging');
+      }
     }
     if (s.dragging) {
       const now = performance.now();
@@ -102,7 +106,7 @@ export class Input {
       // If the pointer rested before release, don't fling.
       const idle = performance.now() - s.t > 80;
       this.emit('release', { vx: idle ? 0 : s.vx, vy: idle ? 0 : s.vy });
-    } else if (e.type === 'pointerup') {
+    } else if (e.type === 'pointerup' && !s.travelled) {
       this.emit('tap', { ...this.local(e), event: e });
     }
   }
