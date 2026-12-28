@@ -4,10 +4,10 @@
  * Auto-mounts on <div id="work-canvas"> (or any [data-work-canvas]) once the
  * DOM is ready. Options come from data attributes on the mount:
  *
- *   data-rotate="next"         (default) every load opens the next version in order (universe → deck → film strip →
- *                              universe…), a first visit starts on the first; "random" = a random one, never the one
+ *   data-rotate="next"         (default) every load opens the next version in order (proximity → universe → deck → film strip →
+ *                              proximity…), a first visit starts on the first; "random" = a random one, never the one
  *                              seen last; "false" = always open on data-layout
- *   data-layout="a|b|d|e"      the version when not rotating (and the fallback)
+ *   data-layout="a|b|d|e|g"      the version when not rotating (and the fallback)
  *                              (?v=b in the URL opens that version once; it's then dropped from the URL so a refresh rotates on)
  *   data-switcher="false"      the star doesn't cycle versions (it only returns home)
  *   data-items=".work-item"    selector for the item links
@@ -26,6 +26,7 @@ import { WorkCanvas } from './core/engine.js';
 import Filmstrip, { config as filmstripConfig } from './layouts/filmstrip.js';
 import Deck, { config as deckConfig } from './layouts/deck.js';
 import Universe, { config as universeConfig } from './layouts/universe.js';
+import Proximity, { config as proximityConfig } from './layouts/proximity.js';
 // Parked for now — the code stays in src/layouts/ for reference. To show them again, restore these imports and
 // their LAYOUTS rows below:
 //   import Masonry, { config as masonryConfig } from './layouts/masonry.js';
@@ -33,8 +34,9 @@ import Universe, { config as universeConfig } from './layouts/universe.js';
 //   import Rolodex, { config as rolodexConfig } from './layouts/rolodex.js';
 
 // Order = the order visitors see them in (page loads, the star and leaving a project all step to the next one).
-// Keys stay as they were so ?v=a|b|e links keep working.
+// Keys stay as they were so ?v=a|b|e links keep working; ?v=g opens Proximity.
 export const LAYOUTS = [
+  { key: 'g', name: 'Proximity', Layout: Proximity, config: proximityConfig },
   { key: 'e', name: 'Universe', Layout: Universe, config: universeConfig },
   { key: 'b', name: 'Deck', Layout: Deck, config: deckConfig },
   { key: 'a', name: 'Filmstrip', Layout: Filmstrip, config: filmstripConfig },

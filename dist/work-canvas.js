@@ -14986,7 +14986,7 @@ var Yh = class e {
 			radius: this.radius
 		};
 		e.override = d;
-		let f = this.options.openDuration, p = this.options.openFade ?? .4, m = c ? p : 0;
+		let f = this.options.openDuration, p = this.options.openFade ?? .4, m = c || this.layout?.config.clearFirst ? p : 0;
 		return K.timeline({
 			defaults: {
 				duration: f,
@@ -16104,8 +16104,269 @@ var bg = {
 };
 sg(Sg, "defaults", bg), sg(Sg, "label", "Universe");
 //#endregion
-//#region src/main.js
-var Cg = [
+//#region src/layouts/proximity.js
+var Cg = {
+	gap: 6,
+	grow: .5,
+	rowSpread: .9,
+	narrow: .62,
+	near: .55,
+	spreadX: 1.7,
+	fill: .8,
+	apart: 4,
+	maxRowShare: .45,
+	maxTileShare: .8,
+	minAspect: .6,
+	maxAspect: 1.9,
+	response: 2,
+	settle: 4,
+	idle: {
+		x: .3,
+		y: .28,
+		periodX: 5.2,
+		periodY: 3.7
+	},
+	idleAfter: 2.5,
+	idleResponse: .6,
+	scroll: {
+		multiplier: .26,
+		omega: 4.5,
+		maxLead: 100
+	},
+	throw: .42,
+	maxThrow: 850,
+	inertia: .93,
+	hover: {
+		zoom: 0,
+		speed: 7,
+		expand: 0
+	},
+	maxVideos: 4,
+	clearFirst: !0,
+	easing: "none",
+	stagger: .6,
+	enterDuration: 1,
+	leaveDuration: .25,
+	captionInset: [20, 12]
+}, wg = (e) => e.slug || e.title, Tg = .37, Eg = class extends lg {
+	constructor(e, t) {
+		super(e, t), this.pan = {
+			x: 0,
+			y: 0
+		}, this.velocity = {
+			x: 0,
+			y: 0
+		};
+		let n = () => new fg(t.scroll.omega, { maxLead: t.scroll.maxLead });
+		this.scrolled = {
+			x: n(),
+			y: n()
+		}, this.focus = null, this.target = null, this.clock = 0, this.lastInput = -Infinity, this.rows = [], this.magY = 1, this.grab = null, this.frame = 0, this.seenAt = /* @__PURE__ */ new Map();
+	}
+	resize(e) {
+		let t = this.config, { width: n, height: r } = e;
+		this.engine.scale = Math.min(1, r / Np.height);
+		let i = this.items.length, a = 1.5;
+		this.rowH = Math.min(Math.sqrt(n * r / (t.fill * i * t.narrow * a)), t.maxRowShare * r / (1 + t.grow), t.maxTileShare * n / (a * (1 + t.grow)));
+		let o = Math.ceil(r * 1.4 / this.rowH) + 2, s = Math.ceil(n * 1.4 / (this.rowH * t.narrow * 1.4 + t.gap)) + 2;
+		if (o * s !== this.tiles.length) {
+			this.tiles.forEach((e) => e.dispose());
+			let e = this.rowH * t.narrow * a + t.gap, i = xm(Array.from({ length: o * s }, (t, n) => {
+				let r = Math.floor(n / s);
+				return {
+					x: (n % s + r * s * Tg) * e,
+					y: r * this.rowH
+				};
+			}), this.items, wg, {
+				x: s * e,
+				y: o * this.rowH
+			}, Math.hypot(n, r));
+			this.makeTiles(i.map((e) => this.items[e]));
+		}
+		this.rows = Array.from({ length: o }, (e, n) => {
+			let r = this.tiles.slice(n * s, (n + 1) * s), i = r.map((e) => this.rowH * t.narrow * this.aspect(e.item) + t.gap);
+			return {
+				tiles: r,
+				rest: i,
+				length: i.reduce((e, t) => e + t, 0),
+				mag: 1
+			};
+		}), this.grab = null, this.tiles.forEach((e) => {
+			e.k = t.narrow, e.inView = !1;
+		}), this.focus || (this.focus = {
+			x: n / 2,
+			y: r / 2
+		}), this.focus.x = Math.min(n, this.focus.x), this.focus.y = Math.min(r, this.focus.y), this.place(1);
+	}
+	aspect(e) {
+		let t = this.config;
+		return Math.min(t.maxAspect, Math.max(t.minAspect, e.aspect || 1.5));
+	}
+	strip(e, t, n, r, i, a) {
+		let o = e.length, s = t.reduce((e, t) => e + t, 0), c = Dg(r - n, s), l = 0, u = 0;
+		for (; u < o - 1 && l + t[u] <= c;) l += t[u++];
+		let d = Array(o).fill(null), f = r - (c - l) / t[u] * e[u];
+		d[u] = f;
+		let p = 1;
+		for (let t = u, n = f + e[u]; n < a && p < o; p++) t = (t + 1) % o, d[t] = n, n += e[t];
+		for (let t = u, n = f; n > i && p < o; p++) t = Dg(t - 1, o), n -= e[t], d[t] = n;
+		return {
+			pos: d,
+			mag: e[u] / t[u]
+		};
+	}
+	place(e) {
+		let t = this.config, { width: n, height: r } = this.vp, { x: i, y: a } = this.pan, o = this.rows.length, s = this.rowH, c = o * s, l = Dg(this.focus.y - a, c), u = Array(o).fill(s), d = u.map((e, n) => {
+			let r = Og((n + .5) * s, l, c) / s;
+			return s * (1 + t.grow * Math.exp(-(r * r) / (2 * t.rowSpread * t.rowSpread)));
+		}), { pos: f, mag: p } = this.strip(d, u, a, this.focus.y, -s * (1 + t.grow), r + s * (1 + t.grow));
+		this.magY = p;
+		let m = s * t.spreadX;
+		this.rows.forEach((r, a) => {
+			let o = f[a];
+			if (o == null) {
+				r.tiles.forEach((e) => e.placed = !1);
+				return;
+			}
+			let s = d[a] - t.gap, { rest: c, length: l } = r, u = i + a * l * Tg, p = Dg(this.focus.x - u, l), h = 0, g = r.tiles.map((n, r) => {
+				let i = h + c[r] / 2;
+				h += c[r];
+				let a = Og(i, p, l), o = n === this.active ? 1 : t.near * Math.exp(-(a * a) / (2 * m * m));
+				return n.k += (t.narrow + (1 - t.narrow) * o - n.k) * e, s * n.k * this.aspect(n.item) + t.gap;
+			}), _ = this.strip(g, c, u, this.focus.x, -n * .2, n * 1.2);
+			r.mag = _.mag, r.tiles.forEach((e, n) => {
+				let r = _.pos[n];
+				e.placed = r != null, e.placed && (e.x = r + t.gap / 2, e.y = o + t.gap / 2, e.w = g[n] - t.gap, e.h = s);
+			});
+		});
+	}
+	pointAt(e, t) {
+		let n = this.config.gap / 2, r = (n, r) => n.placed && e >= n.x - r && e < n.x + n.w + r && t >= n.y - r && t < n.y + n.h + r, i = this.active && r(this.active, n + 1.5) ? this.active : this.tiles.find((e) => r(e, n));
+		return i ? {
+			tile: i,
+			u: (e - i.x) / i.w,
+			v: (t - i.y) / i.h
+		} : null;
+	}
+	hold({ tile: e, u: t, v: n }, r, i) {
+		let a = this.rows.find((t) => t.tiles.includes(e));
+		for (let o = 0; o < 5 && e.placed; o++) {
+			let o = r - (e.x + e.w * t), s = i - (e.y + e.h * n);
+			if (Math.abs(o) < .05 && Math.abs(s) < .05) return;
+			this.pan.x += o / a.mag, this.pan.y += s / this.magY, this.place(0);
+		}
+	}
+	give(e, t) {
+		e.item = t, t.ready || (e.texReady = 0);
+	}
+	update(e) {
+		let t = this.config, n = this.engine, { width: r, height: i } = this.vp;
+		if (n.openTile) return;
+		this.clock += e;
+		let a = n.input?.pointer, o = n.input?.pressed?.dragging;
+		o || (this.grab = null);
+		let s = n.hovered && this.tiles.includes(n.hovered) ? n.hovered : null;
+		this.active = this.grab?.tile ?? s ?? (n.focusedItem ? this.tiles.find((e) => e.inView && e.item === n.focusedItem) : null) ?? null;
+		let c = t.response, l = a?.inside && (!n.touch || o);
+		if (l) this.target = {
+			x: a.x,
+			y: a.y
+		}, this.lastInput = this.clock;
+		else if (this.clock - this.lastInput > t.idleAfter && !this.reduced) {
+			let e = t.idle;
+			c = t.idleResponse, this.target = {
+				x: r / 2 + Math.sin(this.clock / e.periodX) * r * e.x,
+				y: i / 2 + Math.sin(this.clock / e.periodY) * i * e.y
+			};
+		}
+		if (this.target) {
+			let t = 1 - Math.exp(-e * c);
+			this.focus.x += (this.target.x - this.focus.x) * t, this.focus.y += (this.target.y - this.focus.y) * t;
+		}
+		let u = l || this.grab ? {
+			x: a.x,
+			y: a.y
+		} : { ...this.focus }, d = this.grab ?? this.pointAt(u.x, u.y);
+		for (let n of ["x", "y"]) {
+			let r = this.scrolled[n], i = r.x;
+			u[n] += r.update(e) - i, o || (u[n] += this.velocity[n] * e), this.velocity[n] *= t.inertia ** (e * 60);
+		}
+		this.place(1 - Math.exp(-e * t.settle)), d && this.hold(d, u.x, u.y), this.frame++;
+		let f;
+		for (let e = 0, n = !0; n && e < 3; e++) {
+			n = !1, f = /* @__PURE__ */ new Set();
+			let e = [], a = [];
+			for (let t of this.tiles) {
+				let n = t.placed && t.x + t.w > 0 && t.x < r && t.y + t.h > 0 && t.y < i;
+				n && !t.inView ? e.push(t) : n && (f.add(t.item), a.push(t)), t.inView = n;
+			}
+			let o = this.rowH * t.apart;
+			for (let t of e) {
+				let e = (e) => a.reduce((n, r) => wg(r.item) === wg(e) ? Math.min(n, Math.hypot(r.x + r.w / 2 - t.x - t.w / 2, r.y + r.h / 2 - t.y - t.h / 2)) : n, o), r = f.has(t.item), i = e(t.item);
+				if (r || i < o) {
+					let a = null, o = null;
+					for (let t of this.items) {
+						if (f.has(t)) continue;
+						let n = [e(t), -(this.seenAt.get(t) ?? -1)];
+						(!o || n[0] > o[0] || n[0] === o[0] && n[1] > o[1]) && ([a, o] = [t, n]);
+					}
+					a && (r || o[0] > i) && (this.give(t, a), n = !0);
+				}
+				f.add(t.item), a.push(t);
+			}
+			n && this.place(0);
+		}
+		for (let e of f) this.seenAt.set(e, this.frame);
+		let p = null, m = 0, h = Math.hypot(r, i);
+		this.tiles.forEach((e, t) => {
+			if (e.z = t, e.rotation = 0, e.reveal = 1, e.alpha = +!!e.placed, e.interactive = e.placed, !e.placed) {
+				e.x = -1e5, e.priority = 0;
+				return;
+			}
+			e.priority = e.inView ? this.centerScore(e) : 0, e.inView && e.w * e.h > m && (m = e.w * e.h, p = e), this.applyTransition(e, Math.min(1, Math.hypot(e.x + e.w / 2 - this.focus.x, e.y + e.h / 2 - this.focus.y) / h));
+		}), this.featured = p, p && (p.priority = 2), n.hovered && this.tiles.includes(n.hovered) && (n.hovered.priority = 3);
+	}
+	captionTile() {
+		return this.active ?? this.featured;
+	}
+	pick(e, t) {
+		let n = this.pointAt(e, t)?.tile;
+		return n?.alpha > .5 ? { tile: n } : null;
+	}
+	onWheel({ dx: e, dy: t }) {
+		let n = this.config.scroll.multiplier;
+		this.scrolled.x.push(-e * n), this.scrolled.y.push(-t * n), this.lastInput = this.clock;
+	}
+	onDrag({ dx: e, dy: t, x: n, y: r }) {
+		this.grab ?? (this.grab = this.pointAt(n - e, r - t)), this.focus.x += e, this.focus.y += t, this.velocity.x = 0, this.velocity.y = 0, this.lastInput = this.clock;
+	}
+	onRelease({ vx: e, vy: t }) {
+		let { throw: n, maxThrow: r } = this.config, i = Math.min(n, r / Math.max(1, Math.hypot(e, t)));
+		this.velocity.x = e * i, this.velocity.y = t * i;
+	}
+	focusItem(e) {
+		let { width: t, height: n } = this.vp, r = this.tiles.find((t) => t.inView && t.item === e);
+		if (!r) {
+			if (r = this.pointAt(t / 2, n / 2)?.tile, !r) return;
+			this.give(r, e);
+		}
+		this.target = {
+			x: r.x + r.w / 2,
+			y: r.y + r.h / 2
+		}, this.lastInput = this.clock;
+	}
+};
+sg(Eg, "defaults", Cg), sg(Eg, "label", "Proximity");
+var Dg = (e, t) => (e % t + t) % t, Og = (e, t, n) => {
+	let r = Math.abs(e - t) % n;
+	return Math.min(r, n - r);
+}, kg = [
+	{
+		key: "g",
+		name: "Proximity",
+		Layout: Eg,
+		config: Cg
+	},
 	{
 		key: "e",
 		name: "Universe",
@@ -16125,7 +16386,7 @@ var Cg = [
 		config: hg
 	}
 ];
-async function wg(e, t = {}) {
+async function Ag(e, t = {}) {
 	if (e.__workCanvas) return e.__workCanvas;
 	let n = e.dataset, r = new URLSearchParams(location.search), i = r.get("v");
 	if (i && !(t.syncUrl ?? n.syncUrl === "true")) {
@@ -16133,7 +16394,7 @@ async function wg(e, t = {}) {
 		let e = new URL(location.href);
 		e.search = r.toString(), history.replaceState(history.state, "", e);
 	}
-	let a = parseInt(t.maxVideos ?? n.maxVideos, 10), o = Cg.map((e) => ({
+	let a = parseInt(t.maxVideos ?? n.maxVideos, 10), o = kg.map((e) => ({
 		...e,
 		config: {
 			...e.config,
@@ -16156,14 +16417,14 @@ async function wg(e, t = {}) {
 	});
 	return e.__workCanvas = s, await s.init(), s;
 }
-function Tg() {
-	document.querySelectorAll("#work-canvas, [data-work-canvas]").forEach((e) => wg(e));
+function jg() {
+	document.querySelectorAll("#work-canvas, [data-work-canvas]").forEach((e) => Ag(e));
 }
 typeof window < "u" && (window.WorkCanvas = {
-	mount: wg,
-	LAYOUTS: Cg
-}, document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", Tg, { once: !0 }) : Tg());
+	mount: Ag,
+	LAYOUTS: kg
+}, document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", jg, { once: !0 }) : jg());
 //#endregion
-export { Cg as LAYOUTS, Yh as WorkCanvas, wg as mount };
+export { kg as LAYOUTS, Yh as WorkCanvas, Ag as mount };
 
 //# sourceMappingURL=work-canvas.js.map
